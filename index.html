@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>オセロ ― AI対戦</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --sumi:#0e1110;          /* 墨（背景） */
+    --sumi-2:#161b19;        /* 一段明るい墨 */
+    --felt-1:#1f7a4d;        /* 盤のフェルト */
+    --felt-2:#155a38;        /* フェルト陰 */
+    --frame:#080a09;         /* 漆黒の盤縁 */
+    --gold:#c6a24b;          /* 金のヘアライン */
+    --gold-soft:#8f7638;
+    --washi:#ece7d8;         /* 和紙色の文字 */
+    --washi-dim:#9a978c;
+    --line:rgba(0,0,0,.28);
+    --black-1:#3a3a3a;
+    --black-2:#050505;
+    --white-1:#ffffff;
+    --white-2:#cfcdc4;
+    --shadow:0 18px 50px rgba(0,0,0,.55);
+  }
+
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+
+  html,body{height:100%;}
+  body{
+    font-family:"Zen Kaku Gothic New",system-ui,sans-serif;
+    background:
+      radial-gradient(120% 80% at 50% -10%, #1a201d 0%, var(--sumi) 55%, #090b0a 100%);
+    color:var(--washi);
+    min-height:100dvh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:22px 16px 34px;
+  }
+
+  .stage{
+    width:100%;
+    max-width:520px;
+    display:flex;
+    flex-direction:column;
+    gap:18px;
+  }
+
+  /* ── 見出し ── */
+  header{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap:12px;
+  }
+  .title{
+    font-family:"Shippori Mincho",serif;
+    font-weight:700;
+    letter-spacing:.32em;
+    font-size:26px;
+    color:var(--washi);
+    text-indent:.32em;
+  }
+  .subtitle{
+    font-size:11px;
+    letter-spacing:.28em;
+    color:var(--washi-dim);
+    text-transform:uppercase;
+  }
+
+  /* ── スコアバー ── */
+  .scores{
+    display:flex;
+    align-items:stretch;
+    gap:10px;
+  }
+  .score{
+    flex:1;
+    display:flex;
+    align-items:center;
+    gap:12px;
+    padding:12px 16px;
+    border-radius:14px;
+    background:linear-gradient(180deg,var(--sumi-2),#0d100f);
+    border:1px solid rgba(198,162,75,.14);
+    position:relative;
+    transition:border-color .3s, box-shadow .3s;
+  }
+  .score.turn{
+    border-color:rgba(198,162,75,.55);
+    box-shadow:0 0 0 1px rgba(198,162,75,.25), 0 8px 24px rgba(0,0,0,.4);
+  }
+  .score .chip{
+    width:30px;height:30px;border-radius:50%;flex:none;
+  }
+  .chip.b{background:radial-gradient(circle at 34% 30%,var(--black-1),var(--black-2) 72%);box-shadow:inset 0 -2px 4px rgba(0,0,0,.6);}
+  .chip.w{background:radial-gradient(circle at 34% 30%,var(--white-1),var(--white-2) 78%);box-shadow:inset 0 -2px 4px rgba(0,0,0,.25);}
+  .score .meta{display:flex;flex-direction:column;line-height:1.1;}
+  .score .who{font-size:11px;letter-spacing:.16em;color:var(--washi-dim);}
+  .score .num{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;}
+  .score .turn-dot{
+    position:absolute;top:10px;right:12px;
+    font-size:10px;letter-spacing:.16em;color:var(--gold);
+    opacity:0;transition:opacity .3s;
+  }
+  .score.turn .turn-dot{opacity:1;}
+
+  /* ── 盤 ── */
+  .board-wrap{
+    position:relative;
+    padding:16px;
+    border-radius:20px;
+    background:
+      linear-gradient(145deg,#101413,#05060600 60%),
+      var(--frame);
+    box-shadow:var(--shadow), inset 0 0 0 1px rgba(198,162,75,.18);
+  }
+  .board-wrap::after{
+    content:"";position:absolute;inset:8px;border-radius:13px;
+    border:1px solid rgba(198,162,75,.22);pointer-events:none;
+  }
+  .board{
+    position:relative;
+    display:grid;
+    grid-template-columns:repeat(8,1fr);
+    grid-template-rows:repeat(8,1fr);
+    aspect-ratio:1;
+    border-radius:8px;
+    overflow:hidden;
+    background:
+      linear-gradient(160deg,var(--felt-1),var(--felt-2));
+    box-shadow:inset 0 2px 10px rgba(0,0,0,.4);
+  }
+  .cell{
+    position:relative;
+    border-right:1px solid var(--line);
+    border-bottom:1px solid var(--line);
+    display:flex;align-items:center;justify-content:center;
+    cursor:default;
+  }
+  .cell:nth-child(8n){border-right:none;}
+  .cell:nth-child(n+57){border-bottom:none;}
+  /* 星（盤上の目印） */
+  .star{
+    position:absolute;width:6px;height:6px;border-radius:50%;
+    background:rgba(0,0,0,.5);pointer-events:none;
+  }
+
+  /* ── 石 ── */
+  .disc{
+    width:80%;height:80%;
+    border-radius:50%;
+    position:relative;
+    transform-style:preserve-3d;
+    transition:transform .5s cubic-bezier(.3,.7,.2,1);
+    pointer-events:none;
+    opacity:0;               /* 空マスでは石を出さない */
+  }
+  .cell.b .disc,.cell.w .disc{opacity:1;}
+  .disc .face{
+    position:absolute;inset:0;border-radius:50%;
+    backface-visibility:hidden;
+    box-shadow:inset 0 -3px 6px rgba(0,0,0,.35), 0 3px 6px rgba(0,0,0,.4);
+  }
+  .disc .face.black{
+    background:radial-gradient(circle at 36% 30%,var(--black-1),var(--black-2) 70%);
+    transform:rotateY(0deg);
+  }
+  .disc .face.white{
+    background:radial-gradient(circle at 36% 30%,var(--white-1),var(--white-2) 76%);
+    transform:rotateY(180deg);
+  }
+  .cell.b .disc{transform:rotateY(0deg);}
+  .cell.w .disc{transform:rotateY(180deg);}
+  .cell.placed .disc{animation:pop .34s ease-out;}
+  @keyframes pop{
+    0%{transform:scale(.3) rotateY(var(--rot,0deg));opacity:0;}
+    60%{transform:scale(1.08) rotateY(var(--rot,0deg));opacity:1;}
+    100%{transform:scale(1) rotateY(var(--rot,0deg));}
+  }
+
+  /* ── 合法手ヒント ── */
+  .hint{
+    width:26%;height:26%;border-radius:50%;
+    background:rgba(255,255,255,.16);
+    border:1px solid rgba(255,255,255,.28);
+    opacity:0;transform:scale(.4);
+    transition:opacity .25s, transform .25s;
+  }
+  .cell.legal{cursor:pointer;}
+  .cell.legal .hint{opacity:1;transform:scale(1);}
+  .cell.legal:hover .hint{background:rgba(198,162,75,.4);border-color:var(--gold);transform:scale(1.35);}
+  .board.locked .cell.legal{cursor:default;}
+  .board.locked .cell.legal .hint{opacity:.5;}
+
+  /* ── ステータス ── */
+  .status{
+    text-align:center;
+    font-family:"Shippori Mincho",serif;
+    font-size:16px;
+    letter-spacing:.08em;
+    min-height:24px;
+    color:var(--washi);
+    transition:color .3s;
+  }
+  .status .accent{color:var(--gold);}
+  .status.thinking{color:var(--washi-dim);}
+
+  /* ── コントロール ── */
+  .controls{display:flex;flex-direction:column;gap:14px;}
+  .row{display:flex;align-items:center;gap:10px;}
+  .row-label{
+    font-size:11px;letter-spacing:.2em;color:var(--washi-dim);
+    width:52px;flex:none;
+  }
+  .seg{
+    flex:1;display:flex;gap:6px;
+    background:var(--sumi-2);
+    padding:5px;border-radius:12px;
+    border:1px solid rgba(198,162,75,.12);
+  }
+  .seg button{
+    flex:1;
+    font-family:inherit;font-size:13px;letter-spacing:.06em;
+    padding:9px 4px;border:none;border-radius:8px;
+    background:transparent;color:var(--washi-dim);
+    cursor:pointer;transition:all .2s;
+  }
+  .seg button:hover{color:var(--washi);}
+  .seg button.active{
+    background:linear-gradient(180deg,#243029,#18201b);
+    color:var(--gold);
+    box-shadow:inset 0 0 0 1px rgba(198,162,75,.4);
+  }
+  .seg button .k{display:block;font-size:10px;color:var(--washi-dim);letter-spacing:.16em;margin-top:1px;}
+  .seg button.active .k{color:var(--gold-soft);}
+
+  .newgame{
+    width:100%;
+    font-family:"Shippori Mincho",serif;
+    font-size:15px;letter-spacing:.24em;text-indent:.24em;
+    padding:14px;border:none;border-radius:12px;
+    background:linear-gradient(180deg,#c6a24b,#8f7638);
+    color:#1a1305;font-weight:700;cursor:pointer;
+    box-shadow:0 6px 18px rgba(198,162,75,.28);
+    transition:transform .12s, box-shadow .2s, filter .2s;
+  }
+  .newgame:hover{filter:brightness(1.06);box-shadow:0 8px 22px rgba(198,162,75,.4);}
+  .newgame:active{transform:translateY(1px);}
+
+  /* ── 終局モーダル ── */
+  .overlay{
+    position:fixed;inset:0;background:rgba(6,8,7,.72);
+    backdrop-filter:blur(6px);
+    display:flex;align-items:center;justify-content:center;
+    opacity:0;pointer-events:none;transition:opacity .35s;z-index:10;padding:20px;
+  }
+  .overlay.show{opacity:1;pointer-events:auto;}
+  .modal{
+    width:100%;max-width:340px;text-align:center;
+    background:linear-gradient(180deg,var(--sumi-2),#0b0e0d);
+    border:1px solid rgba(198,162,75,.3);
+    border-radius:20px;padding:34px 28px;
+    box-shadow:var(--shadow);
+    transform:translateY(14px) scale(.97);transition:transform .35s;
+  }
+  .overlay.show .modal{transform:none;}
+  .modal .result{
+    font-family:"Shippori Mincho",serif;font-size:30px;font-weight:700;
+    letter-spacing:.14em;margin-bottom:6px;
+  }
+  .modal .result.win{color:var(--gold);}
+  .modal .result.lose{color:var(--washi-dim);}
+  .modal .result.draw{color:var(--washi);}
+  .modal .final{font-size:15px;color:var(--washi-dim);margin-bottom:24px;letter-spacing:.06em;}
+  .modal .final b{color:var(--washi);font-variant-numeric:tabular-nums;}
+  .modal button{
+    font-family:"Shippori Mincho",serif;font-size:14px;letter-spacing:.2em;text-indent:.2em;
+    padding:13px 28px;border:none;border-radius:11px;
+    background:linear-gradient(180deg,#c6a24b,#8f7638);color:#1a1305;font-weight:700;cursor:pointer;
+  }
+
+  @media (max-width:400px){
+    .title{font-size:22px;}
+    .score{padding:10px 12px;gap:9px;}
+    .score .num{font-size:22px;}
+    .row-label{width:44px;}
+  }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <header>
+      <div class="title">オセロ</div>
+      <div class="subtitle">vs&nbsp;思考エンジン</div>
+    </header>
+
+    <div class="scores">
+      <div class="score" id="scoreBlack">
+        <div class="chip b"></div>
+        <div class="meta"><span class="who" id="whoBlack">あなた</span><span class="num" id="numBlack">2</span></div>
+        <span class="turn-dot">手番</span>
+      </div>
+      <div class="score" id="scoreWhite">
+        <div class="chip w"></div>
+        <div class="meta"><span class="who" id="whoWhite">AI</span><span class="num" id="numWhite">2</span></div>
+        <span class="turn-dot">手番</span>
+      </div>
+    </div>
+
+    <div class="board-wrap">
+      <div class="board" id="board"></div>
+    </div>
+
+    <div class="status" id="status">あなたの番です</div>
+
+    <div class="controls">
+      <div class="row">
+        <span class="row-label">強さ</span>
+        <div class="seg" id="difficulty">
+          <button data-level="1">弱<span class="k">EASY</span></button>
+          <button data-level="3" class="active">普通<span class="k">NORMAL</span></button>
+          <button data-level="5">強<span class="k">HARD</span></button>
+        </div>
+      </div>
+      <div class="row">
+        <span class="row-label">あなた</span>
+        <div class="seg" id="side">
+          <button data-side="1" class="active">黒（先手）</button>
+          <button data-side="2">白（後手）</button>
+        </div>
+      </div>
+      <button class="newgame" id="newgame">新しい対局</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <div class="modal">
+      <div class="result" id="resultText">―</div>
+      <div class="final" id="finalScore"></div>
+      <button id="playAgain">もう一局</button>
+    </div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+
+  const N = 8;
+  const BLACK = 1, WHITE = 2, EMPTY = 0;
+  const DIRS = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+
+  // マスの価値（角を重く、角隣を軽く）
+  const WEIGHTS = [
+    [120,-20, 20,  5,  5, 20,-20,120],
+    [-20,-40, -5, -5, -5, -5,-40,-20],
+    [ 20, -5, 15,  3,  3, 15, -5, 20],
+    [  5, -5,  3,  3,  3,  3, -5,  5],
+    [  5, -5,  3,  3,  3,  3, -5,  5],
+    [ 20, -5, 15,  3,  3, 15, -5, 20],
+    [-20,-40, -5, -5, -5, -5,-40,-20],
+    [120,-20, 20,  5,  5, 20,-20,120]
+  ];
+
+  let board, current, humanColor, aiColor, aiDepth, gameOver, busy;
+
+  const boardEl   = document.getElementById('board');
+  const statusEl  = document.getElementById('status');
+  const overlayEl = document.getElementById('overlay');
+
+  // ── 盤の生成 ──
+  const cells = [];
+  for(let r=0;r<N;r++){
+    cells[r]=[];
+    for(let c=0;c<N;c++){
+      const cell=document.createElement('div');
+      cell.className='cell';
+      cell.dataset.r=r; cell.dataset.c=c;
+      const disc=document.createElement('div');
+      disc.className='disc';
+      disc.innerHTML='<div class="face black"></div><div class="face white"></div>';
+      const hint=document.createElement('div');
+      hint.className='hint';
+      cell.appendChild(disc); cell.appendChild(hint);
+      // 星
+      if((r===2||r===6)&&(c===2||c===6)){
+        const s=document.createElement('div'); s.className='star'; cell.appendChild(s);
+      }
+      cell.addEventListener('click',()=>onCellClick(r,c));
+      boardEl.appendChild(cell);
+      cells[r][c]=cell;
+    }
+  }
+
+  // ── ロジック ──
+  function inBounds(r,c){ return r>=0&&r<N&&c>=0&&c<N; }
+
+  function opponent(color){ return color===BLACK?WHITE:BLACK; }
+
+  // (r,c)にcolorを置いたときに返せる石の座標一覧
+  function flipsFor(bd,r,c,color){
+    if(bd[r][c]!==EMPTY) return [];
+    const opp=opponent(color);
+    const out=[];
+    for(const [dr,dc] of DIRS){
+      let rr=r+dr, cc=c+dc; const line=[];
+      while(inBounds(rr,cc)&&bd[rr][cc]===opp){ line.push([rr,cc]); rr+=dr; cc+=dc; }
+      if(line.length&&inBounds(rr,cc)&&bd[rr][cc]===color){ out.push(...line); }
+    }
+    return out;
+  }
+
+  function legalMoves(bd,color){
+    const moves=[];
+    for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+      if(bd[r][c]!==EMPTY) continue;
+      const f=flipsFor(bd,r,c,color);
+      if(f.length) moves.push({r,c,flips:f});
+    }
+    return moves;
+  }
+
+  function cloneBoard(bd){ return bd.map(row=>row.slice()); }
+
+  function applyMove(bd,r,c,color,flips){
+    bd[r][c]=color;
+    for(const [fr,fc] of flips) bd[fr][fc]=color;
+  }
+
+  function countDiscs(bd){
+    let b=0,w=0;
+    for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+      if(bd[r][c]===BLACK)b++; else if(bd[r][c]===WHITE)w++;
+    }
+    return {b,w,empty:N*N-b-w};
+  }
+
+  // ── AI 評価関数 ──
+  function evaluate(bd,color){
+    const opp=opponent(color);
+    const {empty}=countDiscs(bd);
+    // 終盤（残り12マス以下）は石数を最優先で読み切り寄りに
+    if(empty<=12){
+      let mine=0,theirs=0;
+      for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+        if(bd[r][c]===color)mine++; else if(bd[r][c]===opp)theirs++;
+      }
+      return (mine-theirs)*10;
+    }
+    let posScore=0;
+    for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+      if(bd[r][c]===color)posScore+=WEIGHTS[r][c];
+      else if(bd[r][c]===opp)posScore-=WEIGHTS[r][c];
+    }
+    // 着手可能数（機動力）
+    const myMob=legalMoves(bd,color).length;
+    const opMob=legalMoves(bd,opp).length;
+    const mobScore=(myMob-opMob)*6;
+    return posScore+mobScore;
+  }
+
+  function minimax(bd,color,rootColor,depth,alpha,beta){
+    const moves=legalMoves(bd,color);
+    if(depth===0){ return {score:evaluate(bd,rootColor)}; }
+    if(moves.length===0){
+      // パス。相手も置けなければ終局評価
+      const oppMoves=legalMoves(bd,opponent(color));
+      if(oppMoves.length===0){
+        const {b,w}=countDiscs(bd);
+        const diff=(rootColor===BLACK?b-w:w-b);
+        return {score:diff>0?100000:diff<0?-100000:0};
+      }
+      return minimax(bd,opponent(color),rootColor,depth-1,alpha,beta);
+    }
+    const maximizing=(color===rootColor);
+    let best={score:maximizing?-Infinity:Infinity,move:null};
+    // 少しシャッフルして単調さを避ける
+    for(let i=moves.length-1;i>0;i--){ const j=(Math.random()*(i+1))|0; [moves[i],moves[j]]=[moves[j],moves[i]]; }
+    for(const m of moves){
+      const nb=cloneBoard(bd);
+      applyMove(nb,m.r,m.c,color,m.flips);
+      const res=minimax(nb,opponent(color),rootColor,depth-1,alpha,beta);
+      if(maximizing){
+        if(res.score>best.score) best={score:res.score,move:m};
+        alpha=Math.max(alpha,best.score);
+      }else{
+        if(res.score<best.score) best={score:res.score,move:m};
+        beta=Math.min(beta,best.score);
+      }
+      if(beta<=alpha) break;
+    }
+    return best;
+  }
+
+  function chooseAiMove(){
+    const moves=legalMoves(board,aiColor);
+    if(!moves.length) return null;
+    // 「弱」は 60% の確率で適当な手を選び、たまに角を取る程度
+    if(aiDepth<=1){
+      if(Math.random()<0.6){ return moves[(Math.random()*moves.length)|0]; }
+      const res=minimax(board,aiColor,aiColor,1,-Infinity,Infinity);
+      return res.move||moves[0];
+    }
+    const res=minimax(board,aiColor,aiColor,aiDepth,-Infinity,Infinity);
+    return res.move||moves[0];
+  }
+
+  // ── 描画 ──
+  function renderDiscs(){
+    for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+      const cell=cells[r][c];
+      cell.classList.remove('b','w');
+      if(board[r][c]===BLACK) cell.classList.add('b');
+      else if(board[r][c]===WHITE) cell.classList.add('w');
+    }
+    const {b,w}=countDiscs(board);
+    document.getElementById('numBlack').textContent=b;
+    document.getElementById('numWhite').textContent=w;
+  }
+
+  function renderHints(){
+    for(let r=0;r<N;r++)for(let c=0;c<N;c++) cells[r][c].classList.remove('legal');
+    if(gameOver||busy||current!==humanColor) return;
+    for(const m of legalMoves(board,humanColor)) cells[m.r][m.c].classList.add('legal');
+  }
+
+  function updateTurnUI(){
+    const sb=document.getElementById('scoreBlack');
+    const sw=document.getElementById('scoreWhite');
+    sb.classList.toggle('turn',!gameOver&&current===BLACK);
+    sw.classList.toggle('turn',!gameOver&&current===WHITE);
+  }
+
+  function setStatus(html,cls){
+    statusEl.className='status'+(cls?' '+cls:'');
+    statusEl.innerHTML=html;
+  }
+
+  // 石を置く＋順番にめくるアニメーション
+  function placeAndFlip(r,c,color,flips){
+    const targetClass=color===BLACK?'b':'w';
+    const cell=cells[r][c];
+    board[r][c]=color;
+    cell.style.setProperty('--rot',color===BLACK?'0deg':'180deg');
+    cell.classList.remove('b','w');
+    cell.classList.add(targetClass,'placed');
+    setTimeout(()=>cell.classList.remove('placed'),360);
+    // 距離順にめくる（置いた場所から外側へ広がる）
+    const ordered=flips.slice().sort((a,b)=>
+      (Math.abs(a[0]-r)+Math.abs(a[1]-c))-(Math.abs(b[0]-r)+Math.abs(b[1]-c)));
+    ordered.forEach((pos,i)=>{
+      setTimeout(()=>{
+        board[pos[0]][pos[1]]=color;
+        const fc=cells[pos[0]][pos[1]];
+        fc.classList.remove('b','w');
+        fc.classList.add(targetClass);
+      }, 90 + i*80);
+    });
+    const total=90 + ordered.length*80 + 420;
+    return total;
+  }
+
+  // ── 手番の進行 ──
+  function onCellClick(r,c){
+    if(gameOver||busy||current!==humanColor) return;
+    const flips=flipsFor(board,r,c,humanColor);
+    if(!flips.length) return;
+    playMove(r,c,humanColor,flips);
+  }
+
+  function playMove(r,c,color,flips){
+    busy=true;
+    renderHints();
+    updateTurnUI();
+    const wait=placeAndFlip(r,c,color,flips);
+    setTimeout(()=>{
+      const {b,w}=countDiscs(board);
+      document.getElementById('numBlack').textContent=b;
+      document.getElementById('numWhite').textContent=w;
+      busy=false;
+      nextTurn(color);
+    }, wait);
+  }
+
+  function nextTurn(justMoved){
+    const next=opponent(justMoved);
+    const nextMoves=legalMoves(board,next);
+    if(nextMoves.length>0){
+      current=next;
+      afterTurnUI();
+      return;
+    }
+    // nextはパス。justMoved側が続けて打てるか
+    const sameMoves=legalMoves(board,justMoved);
+    if(sameMoves.length>0){
+      current=justMoved;
+      const passer=(next===humanColor)?'あなた':'AI';
+      setStatus(`<span class="accent">${passer}はパス</span>`);
+      afterTurnUI(true);
+      return;
+    }
+    endGame();
+  }
+
+  function afterTurnUI(keepStatus){
+    renderDiscs();
+    renderHints();
+    updateTurnUI();
+    if(current===humanColor){
+      if(!keepStatus) setStatus('あなたの番です');
+      else setTimeout(()=>{ if(!gameOver&&current===humanColor&&!busy) setStatus('あなたの番です'); },1100);
+    }else{
+      setStatus('AIが考えています…','thinking');
+      busy=true;
+      renderHints();
+      setTimeout(aiTurn, 520);
+    }
+  }
+
+  function aiTurn(){
+    if(gameOver) return;
+    const move=chooseAiMove();
+    busy=false;
+    if(!move){ nextTurn(aiColor); return; }
+    playMove(move.r,move.c,aiColor,move.flips);
+  }
+
+  function endGame(){
+    gameOver=true;
+    renderDiscs(); renderHints(); updateTurnUI();
+    const {b,w}=countDiscs(board);
+    const humanCount=humanColor===BLACK?b:w;
+    const aiCount=humanColor===BLACK?w:b;
+    let text,cls;
+    if(humanCount>aiCount){ text='あなたの勝ち'; cls='win'; }
+    else if(humanCount<aiCount){ text='あなたの負け'; cls='lose'; }
+    else { text='引き分け'; cls='draw'; }
+    setStatus(`<span class="accent">対局終了</span>`);
+    document.getElementById('resultText').textContent=text;
+    document.getElementById('resultText').className='result '+cls;
+    document.getElementById('finalScore').innerHTML=
+      `あなた <b>${humanCount}</b> ― <b>${aiCount}</b> AI`;
+    setTimeout(()=>overlayEl.classList.add('show'),400);
+  }
+
+  // ── 対局開始 ──
+  function newGame(){
+    overlayEl.classList.remove('show');
+    board=Array.from({length:N},()=>Array(N).fill(EMPTY));
+    board[3][3]=WHITE; board[3][4]=BLACK;
+    board[4][3]=BLACK; board[4][4]=WHITE;
+    current=BLACK;      // オセロは黒が先手
+    gameOver=false; busy=false;
+
+    // 役割表示
+    document.getElementById('whoBlack').textContent = humanColor===BLACK?'あなた':'AI';
+    document.getElementById('whoWhite').textContent = humanColor===WHITE?'あなた':'AI';
+
+    renderDiscs(); updateTurnUI();
+
+    if(current===humanColor){
+      renderHints();
+      setStatus('あなたの番です');
+    }else{
+      setStatus('AIが考えています…','thinking');
+      busy=true;
+      setTimeout(aiTurn,600);
+    }
+  }
+
+  // ── 設定 UI ──
+  aiDepth=3; humanColor=BLACK; aiColor=WHITE;
+
+  document.getElementById('difficulty').addEventListener('click',e=>{
+    const btn=e.target.closest('button'); if(!btn) return;
+    document.querySelectorAll('#difficulty button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    aiDepth=parseInt(btn.dataset.level,10);
+  });
+
+  document.getElementById('side').addEventListener('click',e=>{
+    const btn=e.target.closest('button'); if(!btn) return;
+    document.querySelectorAll('#side button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    humanColor=parseInt(btn.dataset.side,10);
+    aiColor=opponent(humanColor);
+  });
+
+  document.getElementById('newgame').addEventListener('click',newGame);
+  document.getElementById('playAgain').addEventListener('click',newGame);
+
+  newGame();
+})();
+</script>
+</body>
+</html>
